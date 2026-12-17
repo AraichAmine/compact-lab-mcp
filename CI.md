@@ -56,8 +56,9 @@ gh run download <run-id> --repo Ennyw/compact-lab-mcp -n real-toolchain-artifact
 - [x] `README.md`, `SUPPORT.md`, `CI.md` and `STRATEGY.md` updated to reflect the CI evidence (including the zkir measurement fix, `check --compiler-version` and the failing-compile diagnostics check).
 - [x] `package.json` metadata, `server.json` (validated with `mcp-publisher` v1.8.34 and the published schema), changelog, security/contributing/releasing docs, issue/PR templates and the npm provenance release workflow.
 - [x] `npm pack` smoke test in CI (Ubuntu) and `npm run pack:check` locally.
-- [ ] npm authentication on this machine (`npm login` / token) — `npm whoami` currently returns `ENEEDAUTH`.
-- [ ] Explicit approval to make the repository public, publish to npm, publish the MCP Registry entry and post upstream outreach.
+- [x] Repository public and `compact-lab-mcp@1.0.0` published to npm.
+- [ ] `v1.0.0` tag and GitHub release, MCP Registry entry and npm Trusted Publisher (see [RELEASING.md](RELEASING.md)).
+- [ ] Explicit approval before any upstream outreach.
 - [ ] Optional hardening: WSL2 compile job on Windows, a full `midnight-examples` compose devnet probe.
 
 ## Drift points to watch if CI breaks after a toolchain bump

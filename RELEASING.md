@@ -4,7 +4,31 @@ The release workflow (`.github/workflows/release.yml`) publishes to npm with
 provenance when a `v*` tag is pushed. The MCP Registry listing is published
 separately from `server.json`.
 
-## Before the first publish
+## Current status (December 2026)
+
+- [x] `compact-lab-mcp@1.0.0` published to npm (local publish, step 4 below).
+- [ ] `v1.0.0` git tag and GitHub release (the CHANGELOG links to it).
+- [ ] npm Trusted Publisher configured (step 5).
+- [ ] MCP Registry listing published (step 6).
+
+To finish the first release from a local checkout:
+
+```bash
+git tag -a v1.0.0 -m "Release v1.0.0" 730468dc710f684e8d3b90ee0d07167a1dc57cdc
+git push origin v1.0.0
+gh release create v1.0.0 --repo Ennyw/compact-lab-mcp --title "v1.0.0" --generate-notes --latest
+```
+
+Pushing the tag runs `release.yml`. It checks the registry first and skips the
+publish step when that version is already on npm, so the run for `v1.0.0`
+passes without republishing. If the `npm` environment does not exist yet,
+GitHub creates it on that first run.
+
+There is also a leftover `0.0.0-stage` version from npm staged publishing. It is
+not tagged `latest`. Deprecate it if you want it hidden from installs:
+`npm deprecate compact-lab-mcp@0.0.0-stage "staging placeholder; use 1.0.0 or later"`.
+
+## First publish (done for 1.0.0)
 
 1. Create or sign in to the npm account that owns the `compact-lab-mcp` package
    name (it was unclaimed as of December 2026):
@@ -74,7 +98,9 @@ separately from `server.json`.
    git push && git push --tags
    ```
 
-4. The `release.yml` workflow runs tests and `npm publish --provenance --access public`.
+4. The `release.yml` workflow checks that the tag matches `package.json`, runs
+   tests and `npm publish --provenance --access public`. If the version is
+   already on npm, it skips the publish step instead of failing.
 5. Re-run `mcp-publisher publish` so the registry picks up the new `server.json`
    version.
 

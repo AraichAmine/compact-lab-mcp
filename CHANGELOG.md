@@ -4,6 +4,13 @@ All notable changes to Compact Lab MCP are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The release workflow checks that the pushed tag matches the `package.json`
+  version, and skips `npm publish` when that version is already on npm.
+
 ## [1.0.0] — 2026-12-17
 
 First public release: the build-integrity and cost-guardrail layer for the

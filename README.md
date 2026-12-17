@@ -82,7 +82,7 @@ With Claude Code you can also run:
 claude mcp add compact-lab -- node /absolute/path/to/compact-lab-mcp/dist/index.js
 ```
 
-Once published to npm, `npx -y compact-lab-mcp` works as the command.
+`npx -y compact-lab-mcp` also works as the command (published on npm).
 
 `stdout` is reserved for JSON-RPC; all logging goes to `stderr`, so the server is safe to embed in any client.
 
