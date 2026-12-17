@@ -1,68 +1,67 @@
 # CI and first real-toolchain verification
 
-The repository now contains `.github/workflows/ci.yml`, prepared for a **private** GitHub repository. Nothing has been created on GitHub, committed, or published yet.
+The repository has a private GitHub remote (`https://github.com/Ennyw/compact-lab-mcp`, visibility **private**) with `.github/workflows/ci.yml` enabled. Nothing has been made public, published to npm, or posted upstream.
 
 ## What the workflow runs
 
 | Job | Runner | What it proves |
 | --- | --- | --- |
-| `test` | `ubuntu-latest`, `windows-latest`, `macos-latest` (Node 22) | TypeScript build + all 61 tests against the `fake-compact.mjs` test double on all three operating systems. |
+| `test` | `ubuntu-latest`, `windows-latest`, `macos-latest` (Node 22) | TypeScript build + all 64 tests against the `fake-compact.mjs`/`fake-zkir.mjs` test doubles on all three operating systems. |
 | `real-toolchain` | `ubuntu-latest` | Installs the **real Compact toolchain 0.37.0** via `midnightntwrk/setup-compact-action` (commit-pinned to the revision used by `midnight-examples`), then runs `doctor --self-test`, a real compile of `examples/hello.compact` with `--compiler-version 0.37.0`, `stats` (manifest integrity, staleness, cache-backed `k`/`rows`), nite-zk budget gates (pass **and** fail-with-exit-2), `check` (readiness), and `compare`. All JSON outputs are uploaded as the `real-toolchain-artifacts` artifact. |
 | `live-devnet` | `ubuntu-latest` | Pulls `midnightntwrk/proof-server:9.0.2` (pinned in Midnight docs as of December 2026), waits for its `/health`, and runs `devnet` against the public Preview node + indexer plus the local proof server, asserting 3/3 healthy endpoints. |
 
 Pins are based on the current Midnight docs and `midnight-examples` toolchain table (December 2026): Compact CLI 0.5.3, compiler 0.37.0, language 0.29, runtime 0.22, proof server 9.0.2, Node 22.
 
-## Private-repo setup (run only after you approve)
+## Verification results
 
-Local prerequisites already verified on this machine: `git 2.56.1`, `gh 2.106.0` authenticated with `repo` and `workflow` scopes.
+**Run [`50010750257`](https://github.com/Ennyw/compact-lab-mcp/actions/runs/50010750257) (Dec 17, 2026): all jobs green.**
+
+- `Tests (windows-latest)`, `Tests (ubuntu-latest)`, `Tests (macos-latest)`: pass (64/64).
+- `Real Compact toolchain (Linux)`: pass. Toolchain installed under `/home/runner/.compact/versions/0.37.0/x86_64-unknown-linux-musl/` (`compact 0.5.3`, compiler `0.37.0`). `doctor --self-test` compiled its probe (`ok: true`, `PASS`). Real compile produced `storeMessage` with `k=6`, `rows=36` (measured with bundled `zkir-v3`). `stats --source` verified 8/8 files `ok`, `stale: false`, warnings empty. Budget pass (`maxK: 6`) exited 0; budget fail (`maxK: 5`) exited 2 with `circuit "storeMessage": k=6 exceeds budget maxK 5`. `check --no-devnet` returned `READY` (artifacts, freshness, budget all ok). `compare --skip-zk` returned `equal`.
+- `Live proof server + Preview probe (Linux)`: pass. 3/3 endpoints healthy: node `Midnight Preview` (14 peers, not syncing), indexer block height 579134, local proof server `status=ok, version 9.0.2`.
+
+### Drift found on the first real run (run `50008446476`) and fixed
+
+1. **macOS temp path mismatch.** `fs.mkdtempSync` under `/var/...` vs CLI `realpath` to `/private/var/...` failed 2 tests on `macos-latest`. Fixed by `fs.realpathSync.native` in `test/helpers/env.mjs`.
+2. **Compact 0.37 omit per-circuit `k`/`rows` lines.** Real `compact compile` prints only `Compiling N circuits:`; the older `circuit "name" (k=…, rows=…)` lines are gone. Fixed by measuring the generated `.zkir` files with the same toolchain's `zkir mock-compile-many` (`src/lib/zkir.ts`), selecting the binary by `.zkir` IR major (2→`zkir`, 3→`zkir-v3`, 4→`zkir-v4`), with a `COMPACT_LAB_ZKIR` override, a WSL path, non-fatal failures, and a `circuit_stats` fallback for uncached outputs.
+3. **Proof-server image typo.** `midnightntwr/proof-server:9.0.2` was missing the trailing `k`; corrected to `midnightntwrk/proof-server:9.0.2` in the workflow.
+
+## Private-repo setup (already done)
+
+The repo was created and pushed with:
 
 ```powershell
 cd "C:\Users\justg\OneDrive\Documents\Default Project\compact-lab-mcp"
-
-git init -b main
-git add .
-git status                 # confirm nothing unwanted (node_modules/, dist/, build/ are ignored)
-git commit -m "Compact Lab MCP: cross-platform Compact dev-loop MCP server and CLI"
-
-# Create the PRIVATE repo and push (replace the name if you prefer)
 gh repo create compact-lab-mcp --private --source . --remote origin --push `
   --description "MCP server and CLI for the Midnight Compact dev loop"
 ```
 
 GitHub Actions is enabled by default on new repositories. No secrets are required: the workflow uses only the automatic `GITHUB_TOKEN` for `setup-compact-action`.
 
-## Watching the first run
+## Watching CI runs
 
 ```powershell
-gh run list --limit 5
-gh run watch
-gh run view --log-failed         # logs for failed steps only
-gh run download                   # downloads real-toolchain-artifacts and devnet-preview-probe
+gh run list --repo Ennyw/compact-lab-mcp --limit 5
+gh run watch <run-id> --repo Ennyw/compact-lab-mcp --exit-status
+gh run view <run-id> --repo Ennyw/compact-lab-mcp --log-failed
+gh run download <run-id> --repo Ennyw/compact-lab-mcp -n real-toolchain-artifacts -D ci-artifacts
 ```
-
-What to look for:
-
-- `test` should be green on all three OSes. Any Linux/macOS-only failure is a real cross-platform bug worth fixing before publishing.
-- `real-toolchain` is the **first time the real compiler runs this tool path**. Treat it as a verification experiment, not a formality.
-- `live-devnet` is the first live probe of a real proof server.
-
-## If a real-toolchain or live-devnet step fails
-
-1. Download the artifacts: `real-toolchain-artifacts` contains `doctor-selftest.json`, `compile.json`, `stats.json`, the generated pass/fail budgets, `check.json` and `compare.json`. The `doctor --self-test` report is printed in the job log.
-2. Likely drift points to check, in order:
-   - `k`/`rows` extraction from real compiler stdout (the `+0.37.0` selector itself is confirmed by Midnight docs: `compact compile +0.37.0 [--skip-zk] source target`, same order Compact Lab uses).
-   - Real diagnostics wording/format versus the parser fixtures.
-   - Compile cache lookup in the `stats` step (`k`/`rows` should be present because the compile ran earlier in the same job; this is asserted).
-   - Proof server `/health` response shape/version string.
-   - Public Preview availability from GitHub runners.
-3. Fix, push, and re-run until all three jobs are green; then update the verification status in `README.md` and `SUPPORT.md` with what the real run showed.
 
 ## Before making the repo public or publishing
 
-- [ ] All three jobs green on `main`.
-- [ ] `README.md` and `SUPPORT.md` updated from "pending real compiler run" to reflect the CI evidence (including any fixes).
-- [ ] `STRATEGY.md` competitive claims re-checked (notably the archived `midnight-local-dev` reference is already updated to `midnight-examples`).
+- [x] All three jobs green on `main` (run `50010750257`).
+- [x] `README.md` and `SUPPORT.md` updated to reflect the CI evidence (including the zkir measurement fix and image-name fix).
+- [x] `STRATEGY.md` competitive claims re-checked (archived `midnight-local-dev` reference updated to `midnight-examples`).
 - [ ] Explicit approval for `npm publish` and for any upstream issue/PR on `midnightntwrk/midnight-expert`.
+- [ ] Optional hardening: real-toolchain job on macOS, WSL2 compile job on Windows, a real failing-compile diagnostics check in CI, and a full `midnight-examples` compose devnet probe.
+
+## Drift points to watch if CI breaks after a toolchain bump
+
+- `compact` CLI/compiler install layout (where `zkir`/`zkir-v3`/`zkir-v4` lives) and the `.zkir` IR major version.
+- Whether `compact compile` starts or stops printing per-circuit `k`/`rows` lines.
+- `contract-info.json`/`contract-manifest.json` shapes and diagnostics wording.
+- Proof server `/health` response shape/version string and the Docker image tag.
+- Public Preview availability from GitHub runners.
 
 ## Running the real-compiler checks locally on Linux/macOS
 
