@@ -14,17 +14,20 @@ Pins are based on the current Midnight docs and `midnight-examples` toolchain ta
 
 ## Verification results
 
-**Run [`50010750257`](https://github.com/Ennyw/compact-lab-mcp/actions/runs/50010750257) (Dec 17, 2026): all jobs green.**
+**Run [`50019105455`](https://github.com/Ennyw/compact-lab-mcp/actions/runs/50019105455) (Dec 17, 2026, attempt 2): all six jobs green.**
 
-- `Tests (windows-latest)`, `Tests (ubuntu-latest)`, `Tests (macos-latest)`: pass.
-- `Real Compact toolchain (Linux)`: pass. Toolchain installed under `/home/runner/.compact/versions/0.37.0/x86_64-unknown-linux-musl/` (`compact 0.5.3`, compiler `0.37.0`). `doctor --self-test` compiled its probe (`ok: true`, `PASS`). Real compile produced `storeMessage` with `k=6`, `rows=36` (measured with bundled `zkir-v3`). `stats --source` verified 8/8 files `ok`, `stale: false`, warnings empty. Budget pass (`maxK: 6`) exited 0; budget fail (`maxK: 5`) exited 2 with `circuit "storeMessage": k=6 exceeds budget maxK 5`. `check --no-devnet` returned `READY` (artifacts, freshness, budget all ok). `compare --skip-zk` returned `equal`.
+- `Tests (windows-latest)`, `Tests (ubuntu-latest)`, `Tests (macos-latest)`: pass (67/67). Ubuntu also packs the tarball, installs it and runs the installed binary.
+- `Real Compact toolchain (ubuntu-latest)`: pass. Toolchain installed under `/home/runner/.compact/versions/0.37.0/x86_64-unknown-linux-musl/` (`compact 0.5.3`, compiler `0.37.0`). `doctor --self-test` compiled its probe (`ok: true`, `PASS`). Real compile produced `storeMessage` with `k=6`, `rows=36` (measured with bundled `zkir-v3`). `stats --source` verified 8/8 files `ok`, `stale: false`, warnings empty. Budget pass (`maxK: 6`) exited 0; budget fail (`maxK: 5`) exited 2 with `circuit "storeMessage": k=6 exceeds budget maxK 5`. `check --no-devnet` returned `READY` (artifacts, freshness, budget all ok). `compare --skip-zk` returned `equal`.
+- `Real Compact toolchain (macos-latest)`: pass, with the same results (`storeMessage` `k=6`, `rows=36`, 8/8 manifest files ok, `READY`, budget pass/fail, `compare` equal, self-test `PASS`). Hosted macOS runners queued for about 5 minutes before starting; the job itself finished in 37 seconds.
+- **Failing compile (both Ubuntu and macOS):** `examples/broken.compact` returned exit code 1 with `errorCode: compile_failed`, raw stderr preserved, and a structured diagnostic `broken.compact:7:3: mismatch between actual return type Boolean and declared return type Field of circuit`; `check` returned `NOT_READY` with exit code 1.
 - `Live proof server + Preview probe (Linux)`: pass. 3/3 endpoints healthy: node `Midnight Preview` (14 peers, not syncing), indexer block height 579134, local proof server `status=ok, version 9.0.2`.
 
 ### Drift found on the first real run (run `50008446476`) and fixed
 
 1. **macOS temp path mismatch.** `fs.mkdtempSync` under `/var/...` vs CLI `realpath` to `/private/var/...` failed 2 tests on `macos-latest`. Fixed by `fs.realpathSync.native` in `test/helpers/env.mjs`.
-2. **Compact 0.37 omit per-circuit `k`/`rows` lines.** Real `compact compile` prints only `Compiling N circuits:`; the older `circuit "name" (k=…, rows=…)` lines are gone. Fixed by measuring the generated `.zkir` files with the same toolchain's `zkir mock-compile-many` (`src/lib/zkir.ts`), selecting the binary by `.zkir` IR major (2→`zkir`, 3→`zkir-v3`, 4→`zkir-v4`), with a `COMPACT_LAB_ZKIR` override, a WSL path, non-fatal failures, and a `circuit_stats` fallback for uncached outputs.
+2. **Compact 0.37 omits per-circuit `k`/`rows` lines.** Real `compact compile` prints only `Compiling N circuits:`; the older `circuit "name" (k=…, rows=…)` lines are gone. Fixed by measuring the generated `.zkir` files with the same toolchain's `zkir mock-compile-many` (`src/lib/zkir.ts`), selecting the binary by `.zkir` IR major (2→`zkir`, 3→`zkir-v3`, 4→`zkir-v4`), with a `COMPACT_LAB_ZKIR` override, a WSL path, non-fatal failures, and a `circuit_stats` fallback for uncached outputs.
 3. **Proof-server image typo.** `midnightntwr/proof-server:9.0.2` was missing the trailing `k`; corrected to `midnightntwrk/proof-server:9.0.2` in the workflow.
+4. **`check` lacked `--compiler-version`.** The new failing-compile CI step exposed that `readiness`/`check` had no way to forward the toolchain selector to `compact compile`. Added `compiler_version` to `readiness` (MCP + CLI `--compiler-version`, source mode only), with a usage error in artifact mode and a CLI test; all six jobs passed on the rerun.
 
 ## Private-repo setup (already done)
 
@@ -49,11 +52,13 @@ gh run download <run-id> --repo Ennyw/compact-lab-mcp -n real-toolchain-artifact
 
 ## Before making the repo public or publishing
 
-- [x] All three jobs green on `main` (run `50010750257`).
-- [x] `README.md` and `SUPPORT.md` updated to reflect the CI evidence (including the zkir measurement fix and image-name fix).
-- [x] `STRATEGY.md` competitive claims re-checked (archived `midnight-local-dev` reference updated to `midnight-examples`).
-- [ ] Explicit approval for `npm publish` and for any upstream issue/PR on `midnightntwrk/midnight-expert`.
-- [ ] Optional hardening: real-toolchain job on macOS, WSL2 compile job on Windows, a real failing-compile diagnostics check in CI, and a full `midnight-examples` compose devnet probe.
+- [x] All jobs green on `main` (run `50019105455`: tests on Ubuntu/Windows/macOS, real Compact toolchain on Ubuntu/macOS, live proof-server/Preview probe).
+- [x] `README.md`, `SUPPORT.md`, `CI.md` and `STRATEGY.md` updated to reflect the CI evidence (including the zkir measurement fix, `check --compiler-version` and the failing-compile diagnostics check).
+- [x] `package.json` metadata, `server.json` (validated with `mcp-publisher` v1.8.34 and the published schema), changelog, security/contributing/releasing docs, issue/PR templates and the npm provenance release workflow.
+- [x] `npm pack` smoke test in CI (Ubuntu) and `npm run pack:check` locally.
+- [ ] npm authentication on this machine (`npm login` / token) — `npm whoami` currently returns `ENEEDAUTH`.
+- [ ] Explicit approval to make the repository public, publish to npm, publish the MCP Registry entry and post upstream outreach.
+- [ ] Optional hardening: WSL2 compile job on Windows, a full `midnight-examples` compose devnet probe.
 
 ## Drift points to watch if CI breaks after a toolchain bump
 

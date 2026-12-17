@@ -47,16 +47,17 @@ Compact Lab is deliberately a **complement** to Midnight Expert and `nite-zk`, n
 
 Honesty is part of the pitch. As of December 17, 2026:
 
-- **Real compiler execution is verified in CI on Linux** (run `50010750257`): Compact CLI 0.5.3 + compiler 0.37.0 ran `doctor --self-test` (probe `PASS`), compiled `examples/hello.compact` to `storeMessage` with `k=6`, `rows=36`, verified 8/8 artifact files, passed/failed `zk-budget.json` gates with exit codes 0/2, returned `READY` from `check`, and ran `compare`. This caught real drift the test double had hidden — Compact 0.37 no longer prints per-circuit `k`/`rows` lines — fixed by measuring `.zkir` files with the toolchain's `zkir mock-compile-many`. The test suite (64 tests) passes on Linux, Windows and macOS in CI. Windows real-compiler execution (WSL2) and real compilation on macOS are not yet run in CI.
+- **Real compiler execution is verified in CI on Linux and macOS** (run `50019105455`): Compact CLI 0.5.3 + compiler 0.37.0 ran `doctor --self-test` (probe `PASS`), compiled `examples/hello.compact` to `storeMessage` with `k=6`, `rows=36`, verified 8/8 artifact files, passed/failed `zk-budget.json` gates with exit codes 0/2, returned `READY` from `check`, and ran `compare`. It also compiles a deliberately invalid contract (`examples/broken.compact`) and asserts exit code 1, a structured diagnostic at `7:3`, preserved raw output and `NOT_READY` from `check`. This caught real drift the test double had hidden — Compact 0.37 no longer prints per-circuit `k`/`rows` lines — fixed by measuring `.zkir` files with the toolchain's `zkir mock-compile-many`. The test suite (67 tests) passes on Linux, Windows and macOS in CI. Windows real-compiler execution (WSL2) is not yet run in CI.
 - **A live local proof server has been probed in CI**: `midnightntwrk/proof-server:9.0.2` in Docker plus public Preview node and indexer all reported healthy (3/3). A full `midnight-examples` compose devnet and Preprod/Mainnet (Blockfrost) are not yet exercised in CI.
 - **Real compiled artifacts have been checked locally**: `circuit_stats` was verified against a real compiled `leaderboard` directory from `midnightntwrk/midnight-examples` (compiler 0.37.0, language 0.29.0, runtime 0.22.0; 12/12 manifest files matched, u64 `maxval` bug found and fixed).
+- **Packaging and registry metadata are ready**: `npm pack` is smoke-tested in CI, and `server.json` validates against the MCP Registry schema with `mcp-publisher validate`. Publication is pending explicit approval and npm authentication.
 
 ### CI workflow
 
 The workflow is in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and runs on the private GitHub repo. It:
 
-1. Installs Node.js 22, runs `npm ci`, `npm test` on `ubuntu-latest`, `windows-latest` and `macos-latest`.
-2. Installs Compact toolchain 0.37.0 via `midnightntwrk/setup-compact-action` (commit-pinned) and runs `doctor --self-test`, a real compile of `examples/hello.compact`, `stats` with generated pass/fail `zk-budget` files, `check --no-devnet`, and `compare`.
+1. Installs Node.js 22, runs `npm ci`, `npm test` on `ubuntu-latest`, `windows-latest` and `macos-latest`, and smoke-tests the packed npm tarball on Ubuntu.
+2. Installs Compact toolchain 0.37.0 via `midnightntwrk/setup-compact-action` (commit-pinned) on `ubuntu-latest` and `macos-latest` and runs `doctor --self-test`, a real compile of `examples/hello.compact`, `stats` with generated pass/fail `zk-budget` files, `check --no-devnet`, `compare`, and a failing compile of `examples/broken.compact` asserting structured diagnostics and `NOT_READY`.
 3. Starts `midnightntwrk/proof-server:9.0.2` in Docker, waits for `/health`, and probes the public Preview node/indexer plus the local proof server (3/3 healthy).
 4. Uploads `doctor --self-test` reports and JSON outputs as artifacts so failures are diagnosable.
 
@@ -81,7 +82,7 @@ Bold entries are capabilities no other tool in this comparison provides.
 
 ## Next 90 days (if approved)
 
-1. ~~Run the CI job above on the real toolchain; fix any parser or command-planning drift it reveals.~~ Done (run `50010750257`); keep the workflow green as toolchain versions move.
-2. Open an issue or discussion on `midnightntwrk/midnight-expert` offering the MCP layer, with the CI results attached (requires approval before posting).
-3. Publish `compact-lab-mcp` to npm now that real-toolchain verification is green (requires approval).
+1. ~~Run the CI job above on the real toolchain; fix any parser or command-planning drift it reveals.~~ Done (run `50019105455`, Linux + macOS + live proof server); keep the workflow green as toolchain versions move.
+2. Publish `compact-lab-mcp` to npm (and the MCP Registry) now that packaging and real-toolchain verification are green (requires approval and `npm login`).
+3. Open an issue or PR on `midnightntwrk/midnight-expert` offering either a `compact-lab` plugin (`.mcp.json` + workflow skills) or a docs listing, with the CI results attached (requires approval before posting).
 4. Add `deploy_contract` / `call_circuit` only once a Docker devnet is available to test against; until then `devnet_status` + `readiness` are the honest boundary.

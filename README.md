@@ -237,7 +237,7 @@ Devnet: READY (3/3 endpoints healthy)
 Chain: Midnight Local Test, block height 42
   node          ok        (12 ms, HTTP 200)  http://localhost:9944 — chain "Midnight Local Test", peers=3, syncing=no
   indexer       ok        (8 ms, HTTP 200)  http://localhost:8088/api/v4/graphql — block height 42
-  proof-server  ok        (5 ms, HTTP 200)  http://localhost:6300 — status=ok, version 7.1.0
+  proof-server  ok        (5 ms, HTTP 200)  http://localhost:6300 — status=ok, version 9.0.2
 ```
 
 A not-ready stack prints `Devnet: NOT READY (0/3 endpoints healthy)`, per-endpoint `unreachable`/`unhealthy` reasons and a hint. To start a local network (Docker required), run an example's `npm run env:up` from [midnight-examples](https://github.com/midnightntwrk/midnight-examples) (e.g. `cd examples/hello-world && npm run env:up`), or start just the proof server with `docker run -p 6300:6300 midnightntwrk/proof-server:9.0.2`; point the tool at other networks with URLs or the `MIDNIGHT_*` environment variables. (`midnight-local-dev` is archived as of October 2026.)
@@ -339,7 +339,8 @@ Exception: bad.compact line 7 char 15:
 src/
   index.ts              CLI/MCP entry (shebang, stdio server when run with no args)
   cli.ts                CLI subcommands (compile, stats, check, compare, doctor, devnet) and exit codes
-  server.ts             McpServer wiring + tool schemas and annotations
+  server.ts             McpServer wiring, tool schemas, annotations, resources and prompts
+  surface.ts            MCP resource texts (guide, budget schema) and prompt templates
   version.ts            Server name/version constants
   lib/
     run.ts              cross-platform process spawning (.mjs/.cmd shims), timeouts, output capture
@@ -361,14 +362,17 @@ src/
     devnet.ts           devnet_status
 test/
   helpers/fake-compact.mjs   test double mimicking compiler stdout, exit codes and artifact layout
+  helpers/fake-zkir.mjs      test double for the toolchain's zkir measurement binary
   helpers/env.mjs            temp dirs, fake-compiler env, subprocess log helpers
-  *.test.mjs                 node:test suites (unit, tool, CLI, MCP protocol, stdio end-to-end)
-examples/hello.compact
+  *.test.mjs                 node:test suites (unit, tool, CLI, MCP, packaging, stdio end-to-end)
+examples/hello.compact      minimal valid contract
+examples/broken.compact     intentionally invalid contract for failure-path verification
 examples/zk-budget.example.json
-.github/workflows/ci.yml   cross-platform tests + real Compact toolchain + live proof-server probe
-CI.md
-STRATEGY.md
-SUPPORT.md
+.github/workflows/ci.yml    cross-platform tests + real toolchain (Linux/macOS) + live proof server
+.github/workflows/release.yml  tagged releases to npm with provenance
+server.json                 MCP Registry manifest
+CHANGELOG.md  CONTRIBUTING.md  RELEASING.md  SECURITY.md
+CI.md  STRATEGY.md  SUPPORT.md
 ```
 
 Design notes:
@@ -383,29 +387,30 @@ Design notes:
 npm test   # builds, then runs node --test test/*.test.mjs
 ```
 
-**CI is green** (run [`50010750257`](https://github.com/Ennyw/compact-lab-mcp/actions/runs/50010750257), private repo, December 2026) across all jobs:
+**CI is green** (run [`50019105455`](https://github.com/Ennyw/compact-lab-mcp/actions/runs/50019105455), private repo, December 2026) across all jobs:
 
-- **Tests on Ubuntu, Windows and macOS (Node 22):** all 67 tests pass on each OS (the packaging and resource/prompt surface tests run everywhere). The first run caught a real macOS bug (temp dirs reported as `/var/…` while the CLI realpaths to `/private/var/…`), now fixed in the test helper.
-- **Real Compact toolchain 0.37.0 (Linux):** `doctor --self-test` passed (real compile probe, manifest verified); a real compile of `examples/hello.compact` produced `storeMessage` with **`k=6`, `rows=36`**; `stats` read the same values back from the compile cache with manifest integrity verified and `stale: false`; `zk-budget.json` gates passed with exit 0 for `maxK: 6` and failed with exit 2 for `maxK: 5` (`circuit "storeMessage": k=6 exceeds budget maxK 5`); `check --no-devnet` returned `READY`; `compare` ran cleanly.
+- **Tests on Ubuntu, Windows and macOS (Node 22):** all 67 tests pass on each OS (the packaging and resource/prompt surface tests run everywhere). The first run caught a real macOS bug (temp dirs reported as `/var/…` while the CLI realpaths to `/private/var/…`), now fixed in the test helper. The test job also builds the npm tarball, installs it and runs the installed `compact-lab-mcp` binary.
+- **Real Compact toolchain 0.37.0 on Ubuntu and macOS:** `doctor --self-test` passed on both (real compile probe, manifest verified); a real compile of `examples/hello.compact` produced `storeMessage` with **`k=6`, `rows=36`**; `stats` read the same values back from the compile cache with 8/8 manifest files ok, `stale: false` and no warnings; `zk-budget.json` gates passed with exit 0 for `maxK: 6` and failed with exit 2 for `maxK: 5` (`circuit "storeMessage": k=6 exceeds budget maxK 5`); `check --no-devnet` returned `READY`; `compare` ran cleanly and returned `equal`.
+- **Real failing compile:** `examples/broken.compact` returns exit code 1 with a structured diagnostic (`broken.compact:7:3: mismatch between actual return type Boolean and declared return type Field of circuit`, raw compiler output preserved), and `check` reports `NOT_READY` with exit 1 on both Ubuntu and macOS.
 - **Live devnet probe (Linux):** with the `midnightntwrk/proof-server:9.0.2` Docker image running, `devnet` reported 3/3 healthy endpoints — Preview node (`Midnight Preview`, 14 peers, not syncing), Preview indexer (block height 579134 at probe time) and local proof server (`status=ok, version 9.0.2`).
 
-The first real run found two genuine drift points that the test double had hidden, both now fixed: Compact 0.37 no longer prints per-circuit `k`/`rows` during `compact compile` (earlier compiler versions did), so Compact Lab now measures them with the toolchain's own `zkir` binary as described above; and the proof-server Docker image name was missing its trailing `k` (`midnightntwrk/proof-server`).
+The first real run found two genuine drift points that the test double had hidden, both now fixed: Compact 0.37 no longer prints per-circuit `k`/`rows` during `compact compile` (earlier compiler versions did), so Compact Lab now measures them with the toolchain's own `zkir` binary as described above; and the proof-server Docker image name was missing its trailing `k` (`midnightntwrk/proof-server`). A second CI pass added `compiler_version` forwarding to `readiness`/`check` so the failing-compile check could select the real toolchain.
 
 67 tests cover: diagnostics parsing (real Compact output shapes, ANSI/CRLF/UTF-16-ish normalisation, deduplication), compiler resolution (env override, raw `compactc`, WSL command planning, WSL probe quirks), Windows `.cmd` shim execution with spaces and `&` in paths, timeouts, the full `compile_contract` → `circuit_stats` flow, `zkir` measurement (report parsing, compiler without `k`/`rows` lines, truncated/failed reports, cache hit and fallback from `circuit_stats`), missing/tampered/LFS/unlisted artifact detection, manifest-less and contract-info-less fallbacks, baseline deltas, u64 `maxval` preservation in contract types, cost gates (thresholds, unknown `k`, growth/shrink, additions/removals, baseline requirement), stale-build detection, nite-zk `zk-budget.json` parsing/enforcement (including stale/undeclared/unknown-`k` notes and malformed budgets), `compare_designs` (equal/changed/failed sides and diagnostics), `readiness` (READY/NOT_READY across compile, integrity, stale, cost gates, budget and devnet), the compiler self-test probe, the CLI (help, exit codes, compile/stats/check/compare/doctor/devnet flags, usage errors), `devnet_status` against local mock HTTP stacks (healthy, refused, reachable-but-unhealthy, GraphQL errors, `/ready` fallback, timeouts, URL validation and token redaction, environment defaults, endpoint-specific hints), the MCP protocol layer (`tools/list`, `tools/call`, structured + text content, `isError` results), MCP resources and prompts (`compact-lab://guide`, budget schema, workflow prompts, argument validation), package/registry metadata agreement, and a real stdio child-process session.
 
 **Real artifacts checked:** `circuit_stats` was also run against the real compiled `leaderboard` output from `midnightntwrk/midnight-examples` (compiler 0.37.0, language 0.29.0, runtime 0.22.0): all 12 manifest files matched their sizes and SHA-256 hashes, three circuits were reported (including the pure, proof-less `ownerCommitment` with no key files), and 21.51 MB of prover keys were summed correctly. That run caught a real bug — plain `JSON.parse` rounded u64 `maxval: 18446744073709551615` to `18446744073709552000` — which is now fixed by preserving unsafe integer tokens and covered by a regression test.
 
-**Remaining honest limitations:** development happened on a Windows machine with no WSL distribution, Docker, virtualization, or native Compact compiler, so Windows compilation through a real compiler is still unexercised (the path is covered by unit tests and the `.mjs`/`.cmd` wrapper mechanism works end-to-end). Linux is verified in CI against the real toolchain; macOS passes the full test suite but has no real-toolchain job yet. `devnet_status` is verified live against public Preview and a real local proof server, not yet against a full `midnight-examples` compose devnet or Preprod/Mainnet with a Blockfrost key. `deploy_contract`/`call_circuit` are not implemented.
+**Remaining honest limitations:** development happened on a Windows machine with no WSL distribution, Docker, virtualization, or native Compact compiler, so Windows compilation through a real compiler is still unexercised (the path is covered by unit tests and the `.mjs`/`.cmd` wrapper mechanism works end-to-end). Linux and macOS are verified in CI against the real toolchain. `devnet_status` is verified live against public Preview and a real local proof server, not yet against a full `midnight-examples` compose devnet or Preprod/Mainnet with a Blockfrost key. `deploy_contract`/`call_circuit` are not implemented.
 
 ## Roadmap
 
 Compact Lab is the base layer; natural next tools on the same server:
 
-- **Real-toolchain verification in CI** — done: `.github/workflows/ci.yml` runs the test suite on Ubuntu, Windows and macOS plus `doctor --self-test`, `compile`, `stats`, budget gates, `check` and `compare` against the real Compact 0.37.0 toolchain, and a live proof-server probe on Ubuntu. A real-toolchain job on macOS (and a WSL2 job on Windows) would close the remaining platform gaps.
+- **Real-toolchain verification in CI** — done: `.github/workflows/ci.yml` runs the test suite on Ubuntu, Windows and macOS plus `doctor --self-test`, `compile`, `stats`, budget gates, `check`, `compare` and a deliberately failing compile against the real Compact 0.37.0 toolchain on Ubuntu and macOS, and a live proof-server probe on Ubuntu. A WSL2 job on Windows would close the last platform gap.
 - `deploy_contract` / `call_circuit` — drive a local Midnight devnet from the agent and report addresses, transaction ids and decoded errors (wallet/proof-server flow; `devnet_status` is the readiness check that comes first).
 - MCP resources exposing the last compile's artifacts and diagnostics.
 - Witness/ledger inspection and cost suggestions (e.g. why a circuit's `k`/rows jumped, with per-circuit baseline trends).
-- Package publication (`npm publish`) and a hosted demo once verified against the real toolchain and a live devnet.
+- A hosted demo and a full `midnight-examples` compose-devnet CI job once verified against the real toolchain.
 
 ## License
 

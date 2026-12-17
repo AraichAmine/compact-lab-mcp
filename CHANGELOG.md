@@ -50,10 +50,12 @@ Midnight Compact dev loop, as an MCP server and CLI.
 
 ### Verified
 
-- Tests on Ubuntu, Windows and macOS (Node 22).
-- Real Compact toolchain 0.37.0 in CI: `doctor --self-test`, compile, `stats`,
-  pass/fail budget gates (exit 0 / exit 2), `readiness` (`READY`), `compare`, and
-  a failing compile producing structured diagnostics (exit 1).
+- Tests on Ubuntu, Windows and macOS (Node 22), including an `npm pack` +
+  installed-binary smoke test.
+- Real Compact toolchain 0.37.0 in CI on Ubuntu and macOS: `doctor --self-test`,
+  compile, `stats`, pass/fail budget gates (exit 0 / exit 2), `readiness`
+  (`READY`), `compare`, and a failing compile (`examples/broken.compact`)
+  producing a structured diagnostic at `7:3` and `NOT_READY` with exit 1.
 - Live probe against `midnightntwrk/proof-server:9.0.2` plus the public Preview
   node and indexer (3/3 endpoints healthy).
 

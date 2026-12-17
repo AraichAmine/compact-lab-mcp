@@ -54,7 +54,7 @@ separately from `server.json`.
    ```bash
    # install mcp-publisher from https://github.com/modelcontextprotocol/registry/releases
    mcp-publisher login github
-   mcp-publisher validate
+   mcp-publisher validate   # validated locally with v1.8.34 before first publish
    mcp-publisher publish
    ```
 
