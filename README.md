@@ -181,7 +181,7 @@ A bare `{ "<circuit>": { "maxK": N } }` (or `{ "<circuit>": N }`) map is also ac
 
 ### `readiness`
 
-The compound "can I prove/deploy this right now?" tool. Inputs: `source_path` (compile first) or `output_dir` (inspect existing), plus `working_dir`, `source_file` (artifact mode only: source used for the staleness check), `skip_zk`, `baseline_dir`, `budget_file`, `max_k`, `max_prover_bytes`, `fail_on_growth`, and devnet options (`check_devnet`, default `true`; `node_url`, `indexer_url`, `proof_server_url`, `devnet_timeout_ms`).
+The compound "can I prove/deploy this right now?" tool. Inputs: `source_path` (compile first) or `output_dir` (inspect existing), plus `working_dir`, `source_file` (artifact mode only: source used for the staleness check), `skip_zk`, `compiler_version` (source mode only: toolchain version `+<v>`), `baseline_dir`, `budget_file`, `max_k`, `max_prover_bytes`, `fail_on_growth`, and devnet options (`check_devnet`, default `true`; `node_url`, `indexer_url`, `proof_server_url`, `devnet_timeout_ms`).
 
 Checks, in order:
 

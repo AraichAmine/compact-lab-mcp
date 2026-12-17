@@ -58,6 +58,11 @@ export const readinessInputSchema = {
     .boolean()
     .optional()
     .describe("With source_path: pass --skip-zk (faster, but no proving keys are produced; default false)."),
+  compiler_version: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("With source_path: toolchain version (+v) passed to the compact CLI, e.g. +0.37.0."),
   baseline_dir: z
     .string()
     .min(1)
@@ -112,6 +117,7 @@ export interface ReadinessInput {
   output_dir?: string;
   working_dir?: string;
   skip_zk?: boolean;
+  compiler_version?: string;
   baseline_dir?: string;
   budget_file?: string;
   max_k?: number;
@@ -239,6 +245,7 @@ export async function getReadiness(
       source_path: sourcePath,
       output_dir: outputDir,
       ...(input.skip_zk !== undefined ? { skip_zk: input.skip_zk } : {}),
+      ...(input.compiler_version !== undefined ? { compiler_version: input.compiler_version } : {}),
     });
     if (!compile.ok) {
       const details = [

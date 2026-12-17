@@ -41,6 +41,7 @@ Stats options:
 Check options (target ending in .compact is compiled first; anything else is an output dir):
   --output-dir <dir>        Compiled output directory (with a .compact target)
   --skip-zk                 Faster compile without proving keys (with a .compact target)
+  --compiler-version <v>    Toolchain version (+v) for the compact CLI (with a .compact target)
   --source <file>           Flag stale builds when checking an output dir against its .compact source
   --baseline <dir>          Compare against another compiled output
   --budget <file>           Enforce zk-budget.json per-circuit maxK ceilings
@@ -232,6 +233,7 @@ async function runCheck(argv: string[]): Promise<number> {
     argv,
     [
       "--output-dir",
+      "--compiler-version",
       "--baseline",
       "--budget",
       "--source",
@@ -258,6 +260,10 @@ async function runCheck(argv: string[]): Promise<number> {
   if (booleans.has("--skip-zk") && !target.toLowerCase().endsWith(".compact")) {
     throw new CliUsageError("--skip-zk only applies when the check target is a .compact source");
   }
+  const compilerVersion = values.get("--compiler-version");
+  if (compilerVersion !== undefined && !target.toLowerCase().endsWith(".compact")) {
+    throw new CliUsageError("--compiler-version only applies when the check target is a .compact source");
+  }
 
   const isSource = target.toLowerCase().endsWith(".compact");
   const sourceFile = values.get("--source");
@@ -276,6 +282,7 @@ async function runCheck(argv: string[]): Promise<number> {
     ...(sourceFile !== undefined ? { source_file: sourceFile } : {}),
     ...(outputDir !== undefined ? { output_dir: outputDir } : {}),
     ...(booleans.has("--skip-zk") ? { skip_zk: true } : {}),
+    ...(compilerVersion !== undefined ? { compiler_version: compilerVersion } : {}),
     ...(baseline !== undefined ? { baseline_dir: baseline } : {}),
     ...(budget !== undefined ? { budget_file: budget } : {}),
     ...(maxK !== undefined ? { max_k: maxK } : {}),

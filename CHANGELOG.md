@@ -29,7 +29,7 @@ Midnight Compact dev loop, as an MCP server and CLI.
   (`max_k`, `max_prover_bytes`, `fail_on_growth`), and nite-zk `zk-budget.json`
   interop (per-circuit `maxK`, with stale/undeclared/unknown-`k` notes).
 - Compound `readiness` verdict across compile, artifacts, freshness, gates,
-  budgets and devnet health.
+  budgets and devnet health (with `compiler_version` forwarded to the compile step).
 - `compare_designs` A/B compilation with k-first cost verdicts.
 - `compiler_info` / `doctor --self-test` with a paste-able report.
 - MCP resources: `compact-lab://guide` and `compact-lab://zk-budget.schema.json`.

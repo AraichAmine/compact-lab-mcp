@@ -481,10 +481,13 @@ test("CLI check, compare and doctor --self-test expose the new workflows", async
     writeProjectSource(dir, "fail.compact");
     const env = { COMPACT_LAB_COMPILER: fakeCompilerPath };
 
-    const ready = await runCli(["check", "a.compact", "--no-devnet", "--max-k", "11", "--json"], {
-      cwd: dir,
-      env,
-    });
+    const ready = await runCli(
+      ["check", "a.compact", "--no-devnet", "--max-k", "11", "--compiler-version", "+0.37.0", "--json"],
+      {
+        cwd: dir,
+        env,
+      },
+    );
     assert.equal(ready.code, 0, ready.stderr);
     const readyJson = JSON.parse(ready.stdout);
     assert.equal(readyJson.verdict, "READY");
@@ -550,6 +553,10 @@ test("CLI check, compare and doctor --self-test expose the new workflows", async
       [["check"], /check expects exactly one <source\.compact \| outputDir> path/],
       [["compare", "a.compact"], /compare expects exactly two <source\.compact> paths/],
       [["check", "managed/a", "--skip-zk"], /--skip-zk only applies when the check target is a \.compact source/],
+      [
+        ["check", "managed/a", "--compiler-version", "+0.37.0"],
+        /--compiler-version only applies when the check target is a \.compact source/,
+      ],
       [["check", "a.compact", "--source", "a.compact"], /--source only applies when the check target is an output directory/],
     ]) {
       const usage = await runCli(args, { cwd: dir, env });
