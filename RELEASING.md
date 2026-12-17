@@ -84,6 +84,10 @@ not tagged `latest`. Deprecate it if you want it hidden from installs:
 
    The registry name is `io.github.Ennyw/compact-lab-mcp`.
 
+   Or run the **Publish to MCP Registry** workflow from the Actions tab
+   (`.github/workflows/publish-mcp-registry.yml`). It signs in with GitHub OIDC,
+   so it needs no secret.
+
 ## Subsequent releases
 
 1. Update the version in `package.json`, `src/version.ts` and `server.json`

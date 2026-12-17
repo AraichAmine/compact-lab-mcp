@@ -3,6 +3,8 @@
 [![CI](https://github.com/Ennyw/compact-lab-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Ennyw/compact-lab-mcp/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+This project extends the Midnight Network with additional developer tooling.
+
 An MCP server and CLI that gives AI coding agents **hands-on tools for the Midnight Compact dev loop** — not just answers about Compact, but the ability to compile contracts, parse diagnostics, measure and gate circuit cost, and check whether the local devnet is ready.
 
 Most Midnight MCP servers are knowledge bases (docs, search, Q&A). Compact Lab is the workbench next to them: it runs the compiler, turns its output into structured, diffable numbers an agent can act on, and probes the node/indexer/proof-server stack before deploy or call work.
