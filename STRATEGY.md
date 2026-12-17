@@ -54,7 +54,7 @@ Honesty is part of the pitch. As of December 17, 2026:
 
 ### CI workflow
 
-The workflow is in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and runs on the private GitHub repo. It:
+The workflow is in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) and runs on GitHub Actions. It:
 
 1. Installs Node.js 22, runs `npm ci`, `npm test` on `ubuntu-latest`, `windows-latest` and `macos-latest`, and smoke-tests the packed npm tarball on Ubuntu.
 2. Installs Compact toolchain 0.37.0 via `midnightntwrk/setup-compact-action` (commit-pinned) on `ubuntu-latest` and `macos-latest` and runs `doctor --self-test`, a real compile of `examples/hello.compact`, `stats` with generated pass/fail `zk-budget` files, `check --no-devnet`, `compare`, and a failing compile of `examples/broken.compact` asserting structured diagnostics and `NOT_READY`.

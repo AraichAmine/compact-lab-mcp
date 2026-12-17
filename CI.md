@@ -1,6 +1,6 @@
 # CI and first real-toolchain verification
 
-The repository has a private GitHub remote (`https://github.com/Ennyw/compact-lab-mcp`, visibility **private**) with `.github/workflows/ci.yml` enabled. Nothing has been made public, published to npm, or posted upstream.
+The repository is public at `https://github.com/Ennyw/compact-lab-mcp` with `.github/workflows/ci.yml` enabled. See the release checklist below for npm, MCP Registry and upstream outreach status.
 
 ## What the workflow runs
 
@@ -29,9 +29,9 @@ Pins are based on the current Midnight docs and `midnight-examples` toolchain ta
 3. **Proof-server image typo.** `midnightntwr/proof-server:9.0.2` was missing the trailing `k`; corrected to `midnightntwrk/proof-server:9.0.2` in the workflow.
 4. **`check` lacked `--compiler-version`.** The new failing-compile CI step exposed that `readiness`/`check` had no way to forward the toolchain selector to `compact compile`. Added `compiler_version` to `readiness` (MCP + CLI `--compiler-version`, source mode only), with a usage error in artifact mode and a CLI test; all six jobs passed on the rerun.
 
-## Private-repo setup (already done)
+## Repository setup (already done)
 
-The repo was created and pushed with:
+The repo was created with:
 
 ```powershell
 cd compact-lab-mcp

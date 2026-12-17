@@ -1,5 +1,8 @@
 # Compact Lab MCP
 
+[![CI](https://github.com/Ennyw/compact-lab-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/Ennyw/compact-lab-mcp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 An MCP server and CLI that gives AI coding agents **hands-on tools for the Midnight Compact dev loop** — not just answers about Compact, but the ability to compile contracts, parse diagnostics, measure and gate circuit cost, and check whether the local devnet is ready.
 
 Most Midnight MCP servers are knowledge bases (docs, search, Q&A). Compact Lab is the workbench next to them: it runs the compiler, turns its output into structured, diffable numbers an agent can act on, and probes the node/indexer/proof-server stack before deploy or call work.
@@ -387,7 +390,7 @@ Design notes:
 npm test   # builds, then runs node --test test/*.test.mjs
 ```
 
-**CI is green** (run [`50019105455`](https://github.com/Ennyw/compact-lab-mcp/actions/runs/50019105455), private repo, December 2026) across all jobs:
+**CI is green** (run [`50019105455`](https://github.com/Ennyw/compact-lab-mcp/actions/runs/50019105455), December 2026) across all jobs:
 
 - **Tests on Ubuntu, Windows and macOS (Node 22):** all 67 tests pass on each OS (the packaging and resource/prompt surface tests run everywhere). The first run caught a real macOS bug (temp dirs reported as `/var/…` while the CLI realpaths to `/private/var/…`), now fixed in the test helper. The test job also builds the npm tarball, installs it and runs the installed `compact-lab-mcp` binary.
 - **Real Compact toolchain 0.37.0 on Ubuntu and macOS:** `doctor --self-test` passed on both (real compile probe, manifest verified); a real compile of `examples/hello.compact` produced `storeMessage` with **`k=6`, `rows=36`**; `stats` read the same values back from the compile cache with 8/8 manifest files ok, `stale: false` and no warnings; `zk-budget.json` gates passed with exit 0 for `maxK: 6` and failed with exit 2 for `maxK: 5` (`circuit "storeMessage": k=6 exceeds budget maxK 5`); `check --no-devnet` returned `READY`; `compare` ran cleanly and returned `equal`.
