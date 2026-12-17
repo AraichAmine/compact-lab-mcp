@@ -1,5 +1,15 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
 import { SERVER_NAME, SERVER_VERSION } from "./version.js";
+import {
+  auditContractCostPrompt,
+  BUDGET_SCHEMA_URI,
+  compareDesignsPrompt,
+  GUIDE_TEXT,
+  GUIDE_URI,
+  preflightPrompt,
+  ZK_BUDGET_SCHEMA,
+} from "./surface.js";
 import { compileContract, compileContractInputSchema, formatCompileResultText, type CompileContractInput } from "./tools/compile.js";
 import { circuitStatsInputSchema, getCircuitStats, type CircuitStatsInput } from "./tools/stats.js";
 import { compilerInfoInputSchema, getCompilerInfo, type CompilerInfoInput } from "./tools/compiler-info.js";
@@ -23,7 +33,9 @@ export function createCompactLabServer(): McpServer {
         "zkir sizes) with manifest integrity + staleness checks, enforce cost gates and nite-zk zk-budget.json " +
         "ceilings, compare two contract designs, answer whether a contract is actually ready to prove/deploy " +
         "(`readiness`), check the compiler setup (optionally with a real compile self-test), and probe the " +
-        "Midnight devnet (node, indexer, proof server). Paths may be absolute or relative to working_dir.",
+        "Midnight devnet (node, indexer, proof server). On Compact 0.37+, where the compiler no longer prints " +
+        "k/rows, they are measured with the toolchain's zkir binary. Paths may be absolute or relative to " +
+        "working_dir. Read the compact-lab://guide resource for the recommended workflow and reusable prompts.",
     },
   );
 
@@ -61,8 +73,9 @@ export function createCompactLabServer(): McpServer {
       title: "Inspect compiled circuit stats",
       description:
         "Inspect a directory produced by `compact compile`: lists circuits from contract-info.json with " +
-        "per-circuit prover/verifier/zkir/bzkir sizes, k/rows when known from a Compact Lab compile, and " +
-        "verifies files against contract-manifest.json (size + SHA-256). Provide baseline_dir to compute cost deltas " +
+        "per-circuit prover/verifier/zkir/bzkir sizes, k/rows (from a Compact Lab compile cache or measured from " +
+        "the .zkir files with the installed toolchain's zkir binary), and verifies files against " +
+        "contract-manifest.json (size + SHA-256). Provide baseline_dir to compute cost deltas " +
         "between two compiled outputs (e.g. before/after a contract change). Optional source_path flags stale builds " +
         "(source newer than artifacts). Optional cost gate thresholds (max_k, max_prover_bytes, fail_on_growth) and " +
         "nite-zk compatible budget_file (per-circuit maxK ceilings) return gate verdicts; a violated gate still returns " +
@@ -192,6 +205,100 @@ export function createCompactLabServer(): McpServer {
         ...(outcome.isError ? { isError: true } : {}),
       };
     },
+  );
+
+  server.registerResource(
+    "guide",
+    GUIDE_URI,
+    {
+      title: "Compact Lab guide",
+      description: "Operating guide: tools, typical workflow, CLI commands, environment variables and budget format.",
+      mimeType: "text/markdown",
+    },
+    async (uri) => ({
+      contents: [{ uri: uri.href, mimeType: "text/markdown", text: GUIDE_TEXT }],
+    }),
+  );
+
+  server.registerResource(
+    "zk-budget-schema",
+    BUDGET_SCHEMA_URI,
+    {
+      title: "nite-zk zk-budget.json schema",
+      description: "JSON Schema for the nite-zk compatible per-circuit maxK budget file.",
+      mimeType: "application/json",
+    },
+    async (uri) => ({
+      contents: [{ uri: uri.href, mimeType: "application/json", text: ZK_BUDGET_SCHEMA }],
+    }),
+  );
+
+  server.registerPrompt(
+    "audit_contract_cost",
+    {
+      title: "Audit Compact contract cost",
+      description:
+        "Compile a contract, inspect k/rows, artifact integrity and gates, then report a readiness verdict.",
+      argsSchema: {
+        source_path: z.string().min(1).describe("Path to the .compact source file."),
+        working_dir: z.string().optional().describe("Directory used to resolve relative paths."),
+        budget_file: z.string().optional().describe("Optional nite-zk zk-budget.json to enforce."),
+      },
+    },
+    (args) => ({
+      messages: [
+        {
+          role: "user",
+          content: { type: "text", text: auditContractCostPrompt(args) },
+        },
+      ],
+    }),
+  );
+
+  server.registerPrompt(
+    "compare_contract_designs",
+    {
+      title: "Compare two Compact designs",
+      description: "Compile two designs in isolated directories and explain which is cheaper.",
+      argsSchema: {
+        design_a: z.string().min(1).describe("Path to design A (.compact)."),
+        design_b: z.string().min(1).describe("Path to design B (.compact)."),
+        working_dir: z.string().optional().describe("Directory used to resolve relative paths."),
+      },
+    },
+    (args) => ({
+      messages: [
+        {
+          role: "user",
+          content: { type: "text", text: compareDesignsPrompt(args) },
+        },
+      ],
+    }),
+  );
+
+  server.registerPrompt(
+    "preflight_contract",
+    {
+      title: "Preflight a Compact contract",
+      description: "Run readiness checks and report blockers before proving or deploying.",
+      argsSchema: {
+        source_path: z.string().min(1).describe("Path to the .compact source file."),
+        working_dir: z.string().optional().describe("Directory used to resolve relative paths."),
+        budget_file: z.string().optional().describe("Optional nite-zk zk-budget.json to enforce."),
+        check_devnet: z
+          .string()
+          .optional()
+          .describe('Set to "false" to skip the node/indexer/proof-server probe.'),
+      },
+    },
+    (args) => ({
+      messages: [
+        {
+          role: "user",
+          content: { type: "text", text: preflightPrompt(args) },
+        },
+      ],
+    }),
   );
 
   return server;

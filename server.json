@@ -1,0 +1,61 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Ennyw/compact-lab-mcp",
+  "title": "Compact Lab MCP",
+  "description": "Build integrity and cost guardrails for Midnight Compact, as an MCP server and CLI.",
+  "websiteUrl": "https://github.com/Ennyw/compact-lab-mcp#readme",
+  "repository": {
+    "url": "https://github.com/Ennyw/compact-lab-mcp",
+    "source": "github",
+    "id": "1500362266"
+  },
+  "version": "1.0.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "compact-lab-mcp",
+      "version": "1.0.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "COMPACT_LAB_COMPILER",
+          "description": "Path to a Compact compiler executable or wrapper (defaults to auto-detection).",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "COMPACT_LAB_WSL_DISTRO",
+          "description": "Windows only: WSL distro passed to wsl.exe -d.",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "COMPACT_LAB_ZKIR",
+          "description": "Path to the toolchain's zkir/zkir-v3/zkir-v4 binary used to measure k and rows.",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "MIDNIGHT_NODE_URL",
+          "description": "Default node RPC URL for devnet_status.",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "MIDNIGHT_INDEXER_URL",
+          "description": "Default indexer GraphQL URL for devnet_status.",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "MIDNIGHT_PROOF_SERVER_URL",
+          "description": "Default proof server URL for devnet_status.",
+          "isRequired": false,
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}

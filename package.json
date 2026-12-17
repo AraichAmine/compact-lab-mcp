@@ -1,7 +1,8 @@
 {
   "name": "compact-lab-mcp",
-  "version": "0.1.0",
-  "description": "MCP server and CLI for the Midnight Compact dev loop: compile contracts, inspect and gate circuit/key costs, compare designs, check readiness, and probe the devnet.",
+  "version": "1.0.0",
+  "mcpName": "io.github.Ennyw/compact-lab-mcp",
+  "description": "MCP server and CLI for Midnight Compact build integrity and cost guardrails: compile contracts, parse diagnostics, measure and gate circuit costs, compare designs, check readiness, and probe the devnet.",
   "type": "module",
   "bin": {
     "compact-lab-mcp": "dist/index.js"
@@ -9,9 +10,14 @@
   "main": "dist/index.js",
   "files": [
     "dist",
+    "examples/hello.compact",
+    "examples/zk-budget.example.json",
     "README.md",
+    "CHANGELOG.md",
+    "SECURITY.md",
     "STRATEGY.md",
     "SUPPORT.md",
+    "server.json",
     "LICENSE"
   ],
   "scripts": {
@@ -19,7 +25,30 @@
     "start": "node dist/index.js",
     "dev": "tsc -p tsconfig.json && node dist/index.js",
     "test": "npm run build && node --test test/*.test.mjs",
-    "prepublishOnly": "npm run build"
+    "pack:check": "npm pack --dry-run",
+    "prepublishOnly": "npm run build && node --test test/*.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ennyw/compact-lab-mcp.git"
+  },
+  "homepage": "https://github.com/Ennyw/compact-lab-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/Ennyw/compact-lab-mcp/issues"
+  },
+  "keywords": [
+    "midnight",
+    "compact",
+    "mcp",
+    "model-context-protocol",
+    "zero-knowledge",
+    "zk",
+    "developer-tools",
+    "ci",
+    "cost-gates"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "engines": {
     "node": ">=20"

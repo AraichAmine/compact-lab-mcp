@@ -48,9 +48,27 @@ jobs:
       - name: Run test suite
         run: npm test
 
+      # Package the tarball the way npm would and run the installed binary so
+      # missing files, shebang or bin regressions fail before publishing.
+      - name: Verify npm package contents
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          set -euo pipefail
+          mkdir -p build-pack/app
+          npm pack --pack-destination build-pack
+          cd build-pack/app
+          npm init -y >/dev/null
+          npm install ../compact-lab-mcp-*.tgz >/dev/null
+          ./node_modules/.bin/compact-lab-mcp --version
+          ./node_modules/.bin/compact-lab-mcp --help | head -n 8
+
   real-toolchain:
-    name: Real Compact toolchain (Linux)
-    runs-on: ubuntu-latest
+    name: Real Compact toolchain (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -207,11 +225,62 @@ jobs:
           console.log('REAL TOOLCHAIN CHECKS PASSED');
           NODE
 
+      - name: Failing compile surfaces structured diagnostics (exit 1)
+        run: |
+          set -uo pipefail
+          set +e
+          node dist/index.js compile examples/broken.compact \
+            --output-dir build/broken \
+            --compiler-version "$COMPACT_VERSION" \
+            --json > build/compile-broken.json
+          compile_status=$?
+          node dist/index.js check examples/broken.compact \
+            --output-dir build/broken-check \
+            --compiler-version "$COMPACT_VERSION" \
+            --no-devnet \
+            --json > build/check-broken.json
+          check_status=$?
+          set -e
+          export COMPILE_STATUS="$compile_status"
+          export CHECK_STATUS="$check_status"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const assert = (cond, message) => { if (!cond) { console.error('ASSERTION FAILED: ' + message); process.exit(1); } };
+          const read = (name) => JSON.parse(fs.readFileSync('build/' + name, 'utf8'));
+
+          assert(Number(process.env.COMPILE_STATUS) === 1, 'compile failure should exit 1, got ' + process.env.COMPILE_STATUS);
+          const broken = read('compile-broken.json');
+          assert(broken.ok === false, 'broken compile ok should be false');
+          assert(broken.errorCode === 'compile_failed', 'errorCode should be compile_failed, got ' + broken.errorCode);
+          assert(Array.isArray(broken.diagnostics) && broken.diagnostics.length >= 1, 'expected at least one real diagnostic');
+          const first = broken.diagnostics[0];
+          assert(first.severity === 'error', 'first diagnostic should be an error');
+          assert(typeof first.message === 'string' && first.message.length > 0, 'diagnostic should have a message');
+          assert(typeof broken.rawOutput === 'string' && broken.rawOutput.length > 0, 'raw output should be preserved');
+          assert(
+            (typeof first.line === 'number' && first.line >= 1) || /\bline\s+\d+\b|:\d+:\d+/.test(broken.rawOutput),
+            'diagnostic or raw output should include a source location',
+          );
+          console.log('REAL FAILURE DIAGNOSTIC:', JSON.stringify({
+            severity: first.severity,
+            file: first.file,
+            line: first.line,
+            column: first.column,
+            message: first.message,
+          }));
+
+          assert(Number(process.env.CHECK_STATUS) === 1, 'check on a broken contract should exit 1, got ' + process.env.CHECK_STATUS);
+          const checkBroken = read('check-broken.json');
+          assert(checkBroken.ok === false, 'broken readiness should be false');
+          assert(checkBroken.verdict === 'NOT_READY', 'broken readiness should be NOT_READY, got ' + checkBroken.verdict);
+          console.log('REAL FAILURE READINESS:', checkBroken.verdict);
+          NODE
+
       - name: Upload real-toolchain artifacts
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: real-toolchain-artifacts
+          name: real-toolchain-artifacts-${{ matrix.os }}
           path: build/
           if-no-files-found: ignore
           retention-days: 14

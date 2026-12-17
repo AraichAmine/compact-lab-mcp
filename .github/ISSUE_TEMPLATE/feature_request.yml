@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest a new tool, input, or integration that fits Compact Lab's scope.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What agent or CI workflow is blocked or awkward today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What should Compact Lab do? Include an example MCP call or CLI command if possible.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and scope
+      description: Is this handled by another Midnight tool (Midnight Expert, nite-zk, Midnight Manual, midnight-cast)? How would Compact Lab complement it?
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: This is about the Compact build/artifact/cost/devnet-readiness loop, not a general docs or wallet workflow.
+          required: false

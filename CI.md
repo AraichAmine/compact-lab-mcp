@@ -6,8 +6,8 @@ The repository has a private GitHub remote (`https://github.com/Ennyw/compact-la
 
 | Job | Runner | What it proves |
 | --- | --- | --- |
-| `test` | `ubuntu-latest`, `windows-latest`, `macos-latest` (Node 22) | TypeScript build + all 64 tests against the `fake-compact.mjs`/`fake-zkir.mjs` test doubles on all three operating systems. |
-| `real-toolchain` | `ubuntu-latest` | Installs the **real Compact toolchain 0.37.0** via `midnightntwrk/setup-compact-action` (commit-pinned to the revision used by `midnight-examples`), then runs `doctor --self-test`, a real compile of `examples/hello.compact` with `--compiler-version 0.37.0`, `stats` (manifest integrity, staleness, cache-backed `k`/`rows`), nite-zk budget gates (pass **and** fail-with-exit-2), `check` (readiness), and `compare`. All JSON outputs are uploaded as the `real-toolchain-artifacts` artifact. |
+| `test` | `ubuntu-latest`, `windows-latest`, `macos-latest` (Node 22) | TypeScript build + all 67 tests against the `fake-compact.mjs`/`fake-zkir.mjs` test doubles on all three operating systems, plus an `npm pack` + installed-binary smoke test on Ubuntu. |
+| `real-toolchain` | `ubuntu-latest`, `macos-latest` | Installs the **real Compact toolchain 0.37.0** via `midnightntwrk/setup-compact-action` (commit-pinned to the revision used by `midnight-examples`), then runs `doctor --self-test`, a real compile of `examples/hello.compact` with `--compiler-version 0.37.0`, `stats` (manifest integrity, staleness, cache-backed `k`/`rows`), nite-zk budget gates (pass **and** fail-with-exit-2), `check` (readiness), `compare`, and a deliberately failing compile of `examples/broken.compact` asserting structured diagnostics and `NOT_READY` with exit code 1. JSON outputs are uploaded as `real-toolchain-artifacts-<os>`. |
 | `live-devnet` | `ubuntu-latest` | Pulls `midnightntwrk/proof-server:9.0.2` (pinned in Midnight docs as of December 2026), waits for its `/health`, and runs `devnet` against the public Preview node + indexer plus the local proof server, asserting 3/3 healthy endpoints. |
 
 Pins are based on the current Midnight docs and `midnight-examples` toolchain table (December 2026): Compact CLI 0.5.3, compiler 0.37.0, language 0.29, runtime 0.22, proof server 9.0.2, Node 22.
@@ -16,7 +16,7 @@ Pins are based on the current Midnight docs and `midnight-examples` toolchain ta
 
 **Run [`50010750257`](https://github.com/Ennyw/compact-lab-mcp/actions/runs/50010750257) (Dec 17, 2026): all jobs green.**
 
-- `Tests (windows-latest)`, `Tests (ubuntu-latest)`, `Tests (macos-latest)`: pass (64/64).
+- `Tests (windows-latest)`, `Tests (ubuntu-latest)`, `Tests (macos-latest)`: pass.
 - `Real Compact toolchain (Linux)`: pass. Toolchain installed under `/home/runner/.compact/versions/0.37.0/x86_64-unknown-linux-musl/` (`compact 0.5.3`, compiler `0.37.0`). `doctor --self-test` compiled its probe (`ok: true`, `PASS`). Real compile produced `storeMessage` with `k=6`, `rows=36` (measured with bundled `zkir-v3`). `stats --source` verified 8/8 files `ok`, `stale: false`, warnings empty. Budget pass (`maxK: 6`) exited 0; budget fail (`maxK: 5`) exited 2 with `circuit "storeMessage": k=6 exceeds budget maxK 5`. `check --no-devnet` returned `READY` (artifacts, freshness, budget all ok). `compare --skip-zk` returned `equal`.
 - `Live proof server + Preview probe (Linux)`: pass. 3/3 endpoints healthy: node `Midnight Preview` (14 peers, not syncing), indexer block height 579134, local proof server `status=ok, version 9.0.2`.
 
@@ -31,7 +31,7 @@ Pins are based on the current Midnight docs and `midnight-examples` toolchain ta
 The repo was created and pushed with:
 
 ```powershell
-cd "C:\Users\justg\OneDrive\Documents\Default Project\compact-lab-mcp"
+cd compact-lab-mcp
 gh repo create compact-lab-mcp --private --source . --remote origin --push `
   --description "MCP server and CLI for the Midnight Compact dev loop"
 ```
@@ -44,7 +44,7 @@ GitHub Actions is enabled by default on new repositories. No secrets are require
 gh run list --repo Ennyw/compact-lab-mcp --limit 5
 gh run watch <run-id> --repo Ennyw/compact-lab-mcp --exit-status
 gh run view <run-id> --repo Ennyw/compact-lab-mcp --log-failed
-gh run download <run-id> --repo Ennyw/compact-lab-mcp -n real-toolchain-artifacts -D ci-artifacts
+gh run download <run-id> --repo Ennyw/compact-lab-mcp -n real-toolchain-artifacts-ubuntu-latest -D ci-artifacts
 ```
 
 ## Before making the repo public or publishing

@@ -1,0 +1,60 @@
+name: Bug report
+description: Report a wrong result, crash, or toolchain drift in Compact Lab.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please run `compact-lab-mcp doctor --self-test --json` (or the `compiler_info` tool with `self_test: true`) and paste the report below. Do not include secrets or tokens.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include the exact MCP tool call or CLI command and what you expected instead.
+      placeholder: |
+        Command/tool call: ...
+        Expected: ...
+        Actual: ...
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Structured output / diagnostics
+      description: Paste relevant JSON (with tokens redacted), diagnostics, or `doctor --self-test` report.
+      render: json
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: Compact Lab version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows (native / wrapper)
+        - Windows (WSL2)
+        - Linux
+        - macOS
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node.js version
+      placeholder: "v22.x"
+    validations:
+      required: true
+  - type: input
+    id: compact
+    attributes:
+      label: Compact CLI / compiler version
+      placeholder: "compact 0.5.3 / compiler 0.37.0"
+    validations:
+      required: false
