@@ -1,0 +1,276 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned to the toolchain currently used by midnight-examples / Midnight docs
+  # (December 2026): Compact compiler 0.37.0, language 0.29, proof server 9.0.2.
+  COMPACT_VERSION: "0.37.0"
+  PROOF_SERVER_IMAGE: "midnightntwr/proof-server:9.0.2"
+
+jobs:
+  test:
+    name: Tests (${{ matrix.os }}, Node ${{ matrix.node }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        node: [22]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Runs the TypeScript build, then all node:test suites against the
+      # fake-compact test double (no real compiler required).
+      - name: Run test suite
+        run: npm test
+
+  real-toolchain:
+    name: Real Compact toolchain (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Compact compiler
+        uses: midnightntwrk/setup-compact-action@836895c8fffbbea6bd986af2b17e8941ff29d1f8
+        with:
+          compact-version: ${{ env.COMPACT_VERSION }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies and build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Show toolchain versions
+        run: |
+          compact --version
+          compact compile --version
+          which compact
+
+      - name: Compiler self-test (real compile probe)
+        run: |
+          set -uo pipefail
+          mkdir -p build
+          node dist/index.js doctor --self-test --json > build/doctor-selftest.json
+          status=$?
+          node --input-type=module -e "
+            import fs from 'node:fs';
+            const r = JSON.parse(fs.readFileSync('build/doctor-selftest.json', 'utf8'));
+            console.log(r.selfTest?.report ?? JSON.stringify(r, null, 2));
+            process.exit(r.selfTest?.ok ? 0 : 1);
+          "
+          exit "$status"
+
+      - name: Compile, inspect, gate, check and compare with the real compiler
+        run: |
+          set -euo pipefail
+          mkdir -p build
+
+          # 1. Real compile, exercising the +0.37.0 toolchain selector.
+          node dist/index.js compile examples/hello.compact \
+            --output-dir build/hello \
+            --compiler-version "$COMPACT_VERSION" \
+            --json > build/compile.json
+
+          # 2. Inspect artifacts + staleness, and cache-backed k/rows.
+          node dist/index.js stats build/hello \
+            --source examples/hello.compact \
+            --json > build/stats.json
+
+          # 3. Build deterministic pass/fail zk-budget files from the real k
+          #    (so this job does not depend on a guessed k for hello.compact),
+          #    then verify the nite-zk-compatible budget gate both ways.
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const stats = JSON.parse(fs.readFileSync('build/stats.json', 'utf8'));
+          const circuits = Array.isArray(stats.circuits) ? stats.circuits : [];
+          if (circuits.length === 0) throw new Error('real compile reported no circuits');
+          const budgets = {};
+          for (const circuit of circuits) {
+            if (typeof circuit.k !== 'number') {
+              throw new Error(`stats missing cache-backed k for circuit "${circuit.name}"`);
+            }
+            budgets[circuit.name] = { maxK: circuit.k };
+          }
+          fs.writeFileSync('build/zk-budget.pass.json', JSON.stringify({ toolchain: '0.37.x', circuits: budgets }, null, 2));
+          const failing = Object.fromEntries(Object.entries(budgets).map(([name, value]) => [name, { maxK: Math.max(0, value.maxK - 1) }]));
+          fs.writeFileSync('build/zk-budget.fail.json', JSON.stringify({ toolchain: '0.37.x', circuits: failing }, null, 2));
+          console.log('real circuits:', JSON.stringify(circuits.map((c) => ({ name: c.name, k: c.k, rows: c.rows }))));
+          NODE
+
+          node dist/index.js stats build/hello \
+            --source examples/hello.compact \
+            --budget build/zk-budget.pass.json \
+            --json > build/stats-budget-pass.json
+
+          set +e
+          node dist/index.js stats build/hello \
+            --source examples/hello.compact \
+            --budget build/zk-budget.fail.json \
+            --json > build/stats-budget-fail.json
+          gate_status=$?
+          set -e
+
+          # 4. Compound readiness verdict (contract side; no devnet in this job).
+          node dist/index.js check build/hello \
+            --source examples/hello.compact \
+            --no-devnet \
+            --budget build/zk-budget.pass.json \
+            --json > build/check.json
+
+          # 5. Design comparison A vs B (same contract on both sides proves the
+          #    two-compile path and the equal verdict; real cost deltas are
+          #    exercised by the test suite).
+          node dist/index.js compare examples/hello.compact examples/hello.compact \
+            --skip-zk \
+            --compiler-version "$COMPACT_VERSION" \
+            --json > build/compare.json
+
+          export GATE_STATUS="$gate_status"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const assert = (cond, message) => { if (!cond) { console.error('ASSERTION FAILED: ' + message); process.exit(1); } };
+          const read = (name) => JSON.parse(fs.readFileSync('build/' + name, 'utf8'));
+
+          const compile = read('compile.json');
+          assert(compile.ok === true, 'compile.ok should be true');
+          assert(compile.circuits.length >= 1, 'compile should report at least one circuit');
+          assert(compile.stats?.totals?.okFiles >= 1, 'compile stats should verify manifest files');
+
+          const stats = read('stats.json');
+          assert(stats.ok === true, 'stats.ok should be true');
+          assert(stats.stale === false, 'freshly compiled artifacts should not be stale');
+          assert(stats.totals.mismatchedFiles === 0, 'no mismatched artifacts');
+          assert(stats.totals.missingFiles === 0, 'no missing artifacts');
+          assert(stats.circuits.every((c) => typeof c.k === 'number'), 'every circuit should have k from the compile cache');
+          assert(stats.circuits.every((c) => typeof c.rows === 'number'), 'every circuit should have rows');
+
+          const budgetPass = read('stats-budget-pass.json');
+          assert(budgetPass.budgetGate?.ok === true, 'passing budget gate should be ok');
+          assert(budgetPass.budgetGate?.violations?.length === 0, 'passing budget should have no violations');
+
+          const budgetFail = read('stats-budget-fail.json');
+          assert(budgetFail.ok === true, 'stats should still return artifacts on gate failure');
+          assert(budgetFail.budgetGate?.ok === false, 'failing budget gate should be false');
+          assert(budgetFail.budgetGate?.violations?.length >= 1, 'failing budget should report violations');
+          assert(Number(process.env.GATE_STATUS) === 2, 'CLI should exit 2 on budget violation, got ' + process.env.GATE_STATUS);
+
+          const check = read('check.json');
+          assert(check.ok === true && check.verdict === 'READY', 'readiness should be READY, got ' + check.verdict);
+          assert(check.checks.some((c) => c.id === 'artifacts' && c.ok), 'artifacts check should pass');
+          assert(check.checks.some((c) => c.id === 'budget' && c.ok), 'budget check should pass');
+
+          const compare = read('compare.json');
+          assert(compare.ok === true, 'compare.ok should be true');
+          assert(compare.verdict?.cheaper === 'equal', 'identical designs should compare equal');
+          console.log('REAL TOOLCHAIN CHECKS PASSED');
+          NODE
+
+      - name: Upload real-toolchain artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: real-toolchain-artifacts
+          path: build/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  live-devnet:
+    name: Live proof server + Preview probe (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies and build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Start local proof server
+        run: |
+          docker run -d --name proof-server -p 127.0.0.1:6300:6300 "$PROOF_SERVER_IMAGE"
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:6300/health > build-proof-health.json 2>/dev/null; then
+              echo "proof server health:"
+              cat build-proof-health.json
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "proof server did not become healthy in time"
+          docker logs proof-server || true
+          exit 1
+
+      - name: Probe Preview node/indexer and local proof server
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          node dist/index.js devnet \
+            --node-url https://rpc.preview.midnight.network \
+            --indexer-url https://indexer.preview.midnight.network/api/v4/graphql \
+            --proof-server-url http://127.0.0.1:6300 \
+            --timeout-ms 10000 \
+            --json > build/devnet-preview.json
+          node --input-type=module -e "
+            import fs from 'node:fs';
+            const r = JSON.parse(fs.readFileSync('build/devnet-preview.json', 'utf8'));
+            console.log(JSON.stringify({ ok: r.ok, chain: r.chain, blockHeight: r.blockHeight, proofServerVersion: r.proofServerVersion, endpoints: r.endpoints.map((e) => ({ name: e.name, healthy: e.healthy, detail: e.detail })) }, null, 2));
+            if (!r.ok) { console.error('devnet probe not ready: ' + (r.hint ?? '')); process.exit(1); }
+            if (r.endpoints.filter((e) => e.healthy).length !== 3) process.exit(1);
+          "
+
+      - name: Stop proof server
+        if: always()
+        run: docker rm -f proof-server || true
+
+      - name: Upload devnet probe output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: devnet-preview-probe
+          path: build/devnet-preview.json
+          if-no-files-found: ignore
+          retention-days: 14

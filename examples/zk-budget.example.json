@@ -1,0 +1,6 @@
+{
+  "toolchain": "0.37.x",
+  "circuits": {
+    "storeMessage": { "maxK": 16 }
+  }
+}

@@ -1,0 +1,10 @@
+// Minimal Midnight Compact contract (the hello-world pattern from
+// midnight-examples). Adjust `pragma language_version` to match the compiler
+// version installed in your toolchain.
+pragma language_version 0.29;
+
+export ledger message: Opaque<"string">;
+
+export circuit storeMessage(newMessage: Opaque<"string">): [] {
+  message = disclose(newMessage);
+}
