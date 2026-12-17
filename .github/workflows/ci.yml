@@ -17,7 +17,7 @@ env:
   # Pinned to the toolchain currently used by midnight-examples / Midnight docs
   # (December 2026): Compact compiler 0.37.0, language 0.29, proof server 9.0.2.
   COMPACT_VERSION: "0.37.0"
-  PROOF_SERVER_IMAGE: "midnightntwr/proof-server:9.0.2"
+  PROOF_SERVER_IMAGE: "midnightntwrk/proof-server:9.0.2"
 
 jobs:
   test:
@@ -75,11 +75,18 @@ jobs:
           npm ci
           npm run build
 
-      - name: Show toolchain versions
+      - name: Show toolchain versions and layout
         run: |
           compact --version
           compact compile --version
+          compact list || true
           which compact
+          for d in "${COMPACT_DIRECTORY:-$HOME/.compact}" "$XDG_DATA_HOME/compact" "$HOME/.local/share/compact"; do
+            if [ -d "$d" ]; then
+              echo "== $d"
+              find "$d" -maxdepth 4 -name 'zkir*' 2>/dev/null | head -20 || true
+            fi
+          done
 
       - name: Compiler self-test (real compile probe)
         run: |

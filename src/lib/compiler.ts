@@ -363,7 +363,7 @@ export async function resolveCompiler(
   };
 }
 
-function wslBaseArgs(compiler: ResolvedCompiler): string[] {
+export function wslBaseArgs(compiler: ResolvedCompiler): string[] {
   return compiler.wslDistro ? ["-d", compiler.wslDistro] : [];
 }
 
@@ -379,7 +379,7 @@ function manualWindowsToWslPath(winPath: string): string {
   return winPath.replace(/\\/g, "/");
 }
 
-async function toWslPath(compiler: ResolvedCompiler, winPath: string): Promise<string> {
+export async function toWslPath(compiler: ResolvedCompiler, winPath: string): Promise<string> {
   const result = await runCommand(
     compiler.command,
     [...wslBaseArgs(compiler), "--", "wslpath", "-a", "-u", winPath],

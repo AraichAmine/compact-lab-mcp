@@ -5,8 +5,10 @@ import path from "node:path";
 import {
   fingerprintCompiledArtifacts,
   readCompileCache,
+  writeCompileCache,
   type CompileCacheFingerprint,
 } from "./cache.js";
+import { measureCircuitsWithZkir } from "./zkir.js";
 
 export type ArtifactRole =
   | "compiler"
@@ -476,6 +478,12 @@ export interface CircuitStatsOptions {
    * staleness by comparing the source mtime with the newest artifact mtime.
    */
   sourcePath?: string;
+  /**
+   * When k/rows are unknown for a circuit with a .zkir file, try measuring
+   * them with the toolchain's `zkir` binary. Defaults to true; compileContract
+   * disables it because it already wrote the measurements to the cache.
+   */
+  measureWithZkir?: boolean;
 }
 
 /**
@@ -713,6 +721,48 @@ export async function computeCircuitStats(
   if (commit) compiler.commit = commit;
   if (languageVersion) compiler.languageVersion = languageVersion;
   if (runtimeVersion) compiler.runtimeVersion = runtimeVersion;
+
+  // Outputs compiled outside Compact Lab have no cache entry. Measure k/rows
+  // with the toolchain's zkir binary when available; failure here is
+  // non-fatal (the fields simply stay unknown).
+  if (options.measureWithZkir !== false) {
+    const needsMetrics = circuits.some(
+      (circuit) => circuit.artifacts.zkir && (circuit.k === undefined || circuit.rows === undefined),
+    );
+    if (needsMetrics) {
+      const measured = await measureCircuitsWithZkir({
+        outputDir: root,
+        ...(version ? { toolchainVersion: version } : {}),
+      });
+      if (measured.ok) {
+        const byName = new Map(measured.circuits.map((circuit) => [circuit.name, circuit]));
+        let filled = false;
+        for (const circuit of circuits) {
+          const metric = byName.get(circuit.name);
+          if (!metric) continue;
+          if (circuit.k === undefined) {
+            circuit.k = metric.k;
+            filled = true;
+          }
+          if (circuit.rows === undefined) {
+            circuit.rows = metric.rows;
+            filled = true;
+          }
+        }
+        if (filled) {
+          writeCompileCache(
+            root,
+            fingerprint,
+            circuits.map((circuit) => ({
+              name: circuit.name,
+              ...(circuit.k !== undefined ? { k: circuit.k } : {}),
+              ...(circuit.rows !== undefined ? { rows: circuit.rows } : {}),
+            })),
+          );
+        }
+      }
+    }
+  }
 
   // Staleness: artifacts older than the source mean the build does not reflect
   // the current contract. Only meaningful when a source path was supplied.

@@ -24,6 +24,12 @@ import {
 } from "../lib/format.js";
 import { runCommand } from "../lib/run.js";
 import { computeCircuitStats, type CircuitStatsResult } from "../lib/stats.js";
+import {
+  listZkirFiles,
+  measureCircuitsWithZkir,
+  mergeCircuitMetrics,
+  readCompiledToolchainVersion,
+} from "../lib/zkir.js";
 
 export const compileContractInputSchema = {
   source_path: z
@@ -411,14 +417,44 @@ export async function compileContract(input: CompileContractInput): Promise<Comp
     };
   }
 
-  // A successful build: share k/rows with circuit_stats via the per-output
-  // cache, then inspect the artifacts we just produced.
+  // A successful build: obtain k/rows. Newer Compact compilers (0.37+) do not
+  // print per-circuit k/rows lines, so measure them with the toolchain's own
+  // `zkir mock-compile-many` when the compiler output did not provide them.
+  const zkirFiles = listZkirFiles(path.join(outputDir, "zkir"));
+  const needsMeasurement =
+    zkirFiles.length > 0 &&
+    zkirFiles.some((file) => {
+      const name = path.basename(file, ".zkir");
+      const circuit = parsed.circuits.find((item) => item.name === name);
+      return !circuit || circuit.k === undefined || circuit.rows === undefined;
+    });
+  if (needsMeasurement) {
+    const toolchainVersion = readCompiledToolchainVersion(outputDir) ?? input.compiler_version;
+    const measured = await measureCircuitsWithZkir({
+      outputDir,
+      ...(toolchainVersion ? { toolchainVersion } : {}),
+      compiler: {
+        kind: compiler.kind,
+        command: compiler.command,
+        ...(compiler.wslDistro ? { wslDistro: compiler.wslDistro } : {}),
+      },
+      timeoutMs: Math.min(timeoutMs, 120_000),
+    });
+    if (measured.ok) {
+      parsed.circuits = mergeCircuitMetrics(parsed.circuits, measured.circuits);
+    } else {
+      warnings.push(`Could not measure circuit k/rows with zkir: ${measured.error ?? "unknown error"}`);
+    }
+  }
+
+  // Share k/rows with circuit_stats via the per-output cache, then inspect the
+  // artifacts we just produced.
   const fingerprint = fingerprintCompiledArtifacts(outputDir);
   writeCompileCache(outputDir, fingerprint, parsed.circuits);
 
   let stats: CircuitStatsResult | undefined;
   try {
-    stats = await computeCircuitStats(outputDir);
+    stats = await computeCircuitStats(outputDir, { measureWithZkir: false });
   } catch (error) {
     warnings.push(
       `Compilation succeeded, but artifacts could not be inspected: ${error instanceof Error ? error.message : String(error)}`,

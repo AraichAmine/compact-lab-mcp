@@ -4,9 +4,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const fakeCompilerPath = fileURLToPath(new URL("./fake-compact.mjs", import.meta.url));
+export const fakeZkirPath = fileURLToPath(new URL("./fake-zkir.mjs", import.meta.url));
 
 export function makeTempDir(prefix = "compact-lab-test-") {
-  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  // Resolve symlinks (on macOS os.tmpdir() is under /var, whose real location
+  // is /private/var; process.cwd() reports the real path).
+  return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
 }
 
 export function removeDir(dir) {
@@ -17,8 +20,12 @@ const MANAGED_ENV = [
   "COMPACT_LAB_COMPILER",
   "COMPACT_LAB_COMPILER_KIND",
   "COMPACT_LAB_WSL_DISTRO",
+  "COMPACT_LAB_ZKIR",
+  "COMPACT_DIRECTORY",
   "FAKE_COMPACT_MODE",
   "FAKE_COMPACT_LOG",
+  "FAKE_ZKIR_MODE",
+  "FAKE_ZKIR_LOG",
   "MIDNIGHT_NODE_URL",
   "MIDNIGHT_INDEXER_URL",
   "MIDNIGHT_PROOF_SERVER_URL",

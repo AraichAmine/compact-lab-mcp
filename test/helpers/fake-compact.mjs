@@ -37,6 +37,10 @@ const mode =
   process.env.FAKE_COMPACT_MODE ??
   (baseName.includes("big") ? "bigger" : baseName.includes("fail") ? "fail" : baseName.includes("empty") ? "empty" : "success");
 
+// Modes beyond the defaults: "no-metrics" mimics Compact 0.37 (no per-circuit
+// k/rows lines, valid v3 zkir files so a fake zkir binary can measure them).
+const effectiveMode = mode === "no-metrics" ? "success" : mode;
+
 if (mode === "sleep") {
   setInterval(() => {}, 1000);
 } else if (mode === "fail") {
@@ -51,9 +55,9 @@ if (mode === "sleep") {
   );
   process.exit(255);
 } else {
-  const bigger = mode === "bigger";
+  const bigger = effectiveMode === "bigger";
   const circuits =
-    mode === "empty"
+    effectiveMode === "empty"
       ? []
       : [
           {
@@ -118,6 +122,15 @@ if (mode === "sleep") {
 
   for (const [rel, size] of Object.entries(sizes)) {
     if (rel.startsWith("keys/") && skipZk) continue;
+    if (mode === "no-metrics" && rel.endsWith(".zkir")) {
+      const circuitName = path.basename(rel, ".zkir");
+      const k = circuitName === "increment" ? (bigger ? 12 : 11) : 8;
+      const rows = circuitName === "increment" ? (bigger ? 1500 : 1200) : 200;
+      const base = JSON.stringify({ version: { major: 3, minor: 1 }, "fake-k": k, "fake-rows": rows });
+      const pad = Math.max(0, size - Buffer.byteLength(base));
+      files.set(rel, Buffer.from(base + " ".repeat(pad), "utf8"));
+      continue;
+    }
     const fill = rel.endsWith(".prover") ? 0x50 : rel.endsWith(".verifier") ? 0x56 : rel.endsWith(".bzkir") ? 0x42 : 0x5a;
     const suffix = Buffer.from(`\n${rel}\n`, "utf8");
     files.set(rel, Buffer.concat([Buffer.alloc(Math.max(0, size - suffix.length), fill), suffix]));
@@ -162,12 +175,14 @@ if (mode === "sleep") {
   const stdout = [];
   if (circuits.length > 0) {
     stdout.push(`Compiling ${circuits.length} circuits:`);
-    for (const circuit of circuits) {
-      const k = circuit.name === "increment" ? (bigger ? 12 : 11) : 8;
-      const rows = circuit.name === "increment" ? (bigger ? 1500 : 1200) : 200;
-      stdout.push(`  circuit "${circuit.name}" (k=${k}, rows=${rows})`);
+    if (mode !== "no-metrics") {
+      for (const circuit of circuits) {
+        const k = circuit.name === "increment" ? (bigger ? 12 : 11) : 8;
+        const rows = circuit.name === "increment" ? (bigger ? 1500 : 1200) : 200;
+        stdout.push(`  circuit "${circuit.name}" (k=${k}, rows=${rows})`);
+      }
+      stdout.push(`Overall progress [====================] ${circuits.length}/${circuits.length}`);
     }
-    stdout.push(`Overall progress [====================] ${circuits.length}/${circuits.length}`);
   }
   if (skipZk) stdout.push("Skipping proving key generation (--skip-zk)");
   process.stdout.write(`${stdout.join("\n")}\n`);
