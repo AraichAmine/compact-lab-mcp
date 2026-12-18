@@ -7,11 +7,12 @@ separately from `server.json`.
 ## Current status (December 2026)
 
 - [x] `compact-lab-mcp@1.0.0` published to npm (local publish, step 4 below).
-- [ ] `v1.0.0` git tag and GitHub release (the CHANGELOG links to it).
+- [x] `v1.0.0` git tag and GitHub release (CHANGELOG links to it).
 - [ ] npm Trusted Publisher configured (step 5).
-- [ ] MCP Registry listing published (step 6).
+- [x] MCP Registry listing published: `io.github.Ennyw/compact-lab-mcp` 1.0.0
+      (workflow run `50269461952`, 2026-12-18).
 
-To finish the first release from a local checkout:
+For reference, the first release was cut from a local checkout with:
 
 ```bash
 git tag -a v1.0.0 -m "Release v1.0.0" 730468dc710f684e8d3b90ee0d07167a1dc57cdc
