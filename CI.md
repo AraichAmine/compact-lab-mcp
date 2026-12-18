@@ -59,7 +59,9 @@ gh run download <run-id> --repo Ennyw/compact-lab-mcp -n real-toolchain-artifact
 - [x] Repository public and `compact-lab-mcp@1.0.0` published to npm.
 - [x] `v1.0.0` tag and GitHub release; MCP Registry entry `io.github.Ennyw/compact-lab-mcp` 1.0.0 (run `50269461952`).
 - [ ] npm Trusted Publisher configured (see [RELEASING.md](RELEASING.md)).
-- [ ] Explicit approval before any upstream outreach.
+- [x] Explicit approval before any upstream outreach.
+- [x] Awesome Midnight listing PR: [midnight-awesome-dapps#211](https://github.com/midnightntwrk/midnight-awesome-dapps/pull/211) (CLA signature pending).
+- [x] Upstream proposal on `midnightntwrk/midnight-expert`: [#320](https://github.com/midnightntwrk/midnight-expert/issues/320).
 - [ ] Optional hardening: WSL2 compile job on Windows, a full `midnight-examples` compose devnet probe.
 
 ## Drift points to watch if CI breaks after a toolchain bump
